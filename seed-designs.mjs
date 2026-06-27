@@ -228,9 +228,29 @@ async function seedDesigns() {
 
     console.log("\n✅ All 10 design styles seeded successfully!");
 
+    // Clear existing AI models
+    await connection.execute("DELETE FROM ai_models");
+    console.log("Cleared existing AI models");
+
+    const models = [
+      { name: "DALL-E 3", provider: "openai" },
+      { name: "Stable Diffusion 3", provider: "stability" },
+      { name: "Gemini 1.5 Flash", provider: "google" }
+    ];
+
+    for (const model of models) {
+      await connection.execute(
+        "INSERT INTO ai_models (name, provider, isActive) VALUES (?, ?, ?)",
+        [model.name, model.provider, true]
+      );
+      console.log(`✓ Inserted AI Model: ${model.name}`);
+    }
+
+    console.log("\n✅ AI Models seeded successfully!");
+
     await connection.end();
   } catch (error) {
-    console.error("Error seeding designs:", error);
+    console.error("Error seeding database:", error);
     process.exit(1);
   }
 }
