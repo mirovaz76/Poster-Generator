@@ -1,8 +1,10 @@
-// Preconfigured storage helpers for Manus WebDev templates
-// Uploads via Forge Server presigned URL to S3 (PUT direct).
-// Downloads return /manus-storage/{key} paths served via 307 redirect.
-
 import { ENV } from "./_core/env";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 function getForgeConfig() {
   const forgeUrl = ENV.forgeApiUrl;
@@ -33,15 +35,31 @@ export async function storagePut(
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
+  const forgeUrl = ENV.forgeApiUrl;
+  const forgeKey = ENV.forgeApiKey;
   const key = appendHashSuffix(normalizeKey(relKey));
 
+  // FALLBACK LOCAL: Salvar localmente em client/public/uploads
+  if (!forgeUrl || !forgeKey) {
+    const uploadDir = path.resolve(__dirname, "../client/public/uploads");
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    const safeKey = key.replace(/\//g, "_");
+    const filePath = path.join(uploadDir, safeKey);
+    const buffer = typeof data === "string" ? Buffer.from(data) : Buffer.from(data as any);
+    fs.writeFileSync(filePath, buffer);
+    return { key, url: `/uploads/${safeKey}` };
+  }
+
+  const { forgeUrl: cleanUrl, forgeKey: cleanKey } = getForgeConfig();
+
   // 1. Get presigned PUT URL from Forge
-  const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
+  const presignUrl = new URL("v1/storage/presign/put", cleanUrl + "/");
   presignUrl.searchParams.set("path", key);
 
   const presignResp = await fetch(presignUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
+    headers: { Authorization: `Bearer ${cleanKey}` },
   });
 
   if (!presignResp.ok) {
@@ -73,18 +91,34 @@ export async function storagePut(
 
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
   const key = normalizeKey(relKey);
+  const forgeUrl = ENV.forgeApiUrl;
+  const forgeKey = ENV.forgeApiKey;
+
+  if (!forgeUrl || !forgeKey) {
+    const safeKey = key.replace(/\//g, "_");
+    return { key, url: `/uploads/${safeKey}` };
+  }
+
   return { key, url: `/manus-storage/${key}` };
 }
 
 export async function storageGetSignedUrl(relKey: string): Promise<string> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
   const key = normalizeKey(relKey);
+  const forgeUrl = ENV.forgeApiUrl;
+  const forgeKey = ENV.forgeApiKey;
 
-  const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
+  if (!forgeUrl || !forgeKey) {
+    const safeKey = key.replace(/\//g, "_");
+    return `/uploads/${safeKey}`;
+  }
+
+  const { forgeUrl: cleanUrl, forgeKey: cleanKey } = getForgeConfig();
+
+  const getUrl = new URL("v1/storage/presign/get", cleanUrl + "/");
   getUrl.searchParams.set("path", key);
 
   const resp = await fetch(getUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
+    headers: { Authorization: `Bearer ${cleanKey}` },
   });
 
   if (!resp.ok) {
