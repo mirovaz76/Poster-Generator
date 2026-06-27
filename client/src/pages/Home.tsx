@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Loader2, Plus } from "lucide-react";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -42,30 +42,16 @@ export default function Home() {
     }
   };
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading && !isAuthenticated) {
+      setLocation("/login");
+    }
+  }, [loading, isAuthenticated, setLocation]);
+
+  if (loading || !isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="animate-spin w-8 h-8" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex flex-col items-center justify-center px-4">
-        <div className="max-w-2xl text-center">
-          <h1 className="text-5xl font-bold text-white mb-6">Poster AI Generator</h1>
-          <p className="text-xl text-slate-300 mb-8">
-            Crie pôsteres artísticos incríveis com IA. Escolha entre 10 estilos de design únicos, personalize com suas fotos e textos, e gere imagens profissionais em segundos.
-          </p>
-          <Button
-            size="lg"
-            onClick={() => (window.location.href = getLoginUrl())}
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            Entrar com Manus
-          </Button>
-        </div>
+        <Loader2 className="animate-spin w-8 h-8 text-indigo-600" />
       </div>
     );
   }
