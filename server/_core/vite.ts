@@ -1,12 +1,58 @@
 import express, { type Express } from "express";
 import fs from "fs";
-import { type Server } from "http";
-import { nanoid } from "nanoid";
 import path from "path";
-import { createServer as createViteServer } from "vite";
-import viteConfig from "../../vite.config";
 
-export async function setupVite(app: Express, server: Server) {
+/**
+ * Configura o Vite dev server com HMR (apenas em desenvolvimento).
+ * Usa import dinâmico para evitar que o Node.js tente resolver
+ * os módulos 'vite', '@builder.io/vite-plugin-jsx-loc', '@tailwindcss/vite',
+ * '@vitejs/plugin-react', e 'vite-plugin-manus-runtime' em produção.
+ */
+export async function setupVite(app: Express, server: import("http").Server) {
+  // Imports dinâmicos — só executados em modo development
+  const { createServer: createViteServer, defineConfig } = await import("vite");
+  const { nanoid } = await import("nanoid");
+  const reactPlugin = (await import("@vitejs/plugin-react")).default;
+  const tailwindcssPlugin = (await import("@tailwindcss/vite")).default;
+  const { jsxLocPlugin } = await import("@builder.io/vite-plugin-jsx-loc");
+  const { vitePluginManusRuntime } = await import("vite-plugin-manus-runtime");
+
+  const plugins = [reactPlugin(), tailwindcssPlugin(), jsxLocPlugin(), vitePluginManusRuntime()];
+
+  const viteConfig = defineConfig({
+    plugins,
+    resolve: {
+      alias: {
+        "@": path.resolve(import.meta.dirname, "../..", "client", "src"),
+        "@shared": path.resolve(import.meta.dirname, "../..", "shared"),
+        "@assets": path.resolve(import.meta.dirname, "../..", "attached_assets"),
+      },
+    },
+    envDir: path.resolve(import.meta.dirname, "../.."),
+    root: path.resolve(import.meta.dirname, "../..", "client"),
+    publicDir: path.resolve(import.meta.dirname, "../..", "client", "public"),
+    build: {
+      outDir: path.resolve(import.meta.dirname, "../..", "dist/public"),
+      emptyOutDir: true,
+    },
+    server: {
+      host: true,
+      allowedHosts: [
+        ".manuspre.computer",
+        ".manus.computer",
+        ".manus-asia.computer",
+        ".manuscomputer.ai",
+        ".manusvm.computer",
+        "localhost",
+        "127.0.0.1",
+      ],
+      fs: {
+        strict: true,
+        deny: ["**/.*"],
+      },
+    },
+  });
+
   const serverOptions = {
     middlewareMode: true,
     hmr: { server },
