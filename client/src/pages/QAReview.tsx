@@ -28,26 +28,10 @@ export default function QAReview() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Queries
-  // First get the generation to find its projectId
-  const [projectId, setProjectId] = useState<number | null>(null);
   const { data: generation, isLoading: genLoading } = trpc.generations.getById.useQuery(
-    { projectId: projectId || 0, id: generationId || 0 },
-    { enabled: !!generationId && !!projectId }
+    { id: generationId || 0 },
+    { enabled: !!generationId }
   );
-
-  // Get all projects to find which one contains this generation
-  const { data: allProjects } = trpc.projects.list.useQuery(undefined, {
-    enabled: !!generationId && !projectId,
-  });
-
-  useEffect(() => {
-    if (allProjects && generationId && !projectId) {
-      // This is a simplified approach - in production, you'd want to query generations directly
-      if (allProjects.length > 0) {
-        setProjectId(allProjects[0].id);
-      }
-    }
-  }, [allProjects, generationId, projectId]);
 
   const { data: qaReview } = trpc.qaReviews.getByGeneration.useQuery(
     { generationId: generationId || 0 },

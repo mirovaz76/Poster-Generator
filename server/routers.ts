@@ -271,10 +271,9 @@ const generationsRouter = router({
   }),
 
   getById: protectedProcedure
-    .input(z.object({ projectId: z.number(), id: z.number() }))
+    .input(z.object({ id: z.number() }))
     .query(async ({ input }) => {
-      const generations = await db.getProjectGenerations(input.projectId);
-      return generations.find((g) => g.id === input.id);
+      return db.getGenerationById(input.id);
     }),
 });
 

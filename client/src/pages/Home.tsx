@@ -5,7 +5,8 @@ import { Loader2, Plus } from "lucide-react";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
-import { useRoute, useLocation } from "wouter";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
 
 export default function Home() {
   const { user, loading, isAuthenticated } = useAuth();
@@ -16,6 +17,30 @@ export default function Home() {
   const { data: projects, isLoading: projectsLoading } = trpc.projects.list.useQuery(undefined, {
     enabled: isAuthenticated,
   });
+
+  const createProjectMutation = trpc.projects.create.useMutation();
+  const [isCreating, setIsCreating] = useState<number | null>(null);
+
+  const handleCreateProject = async (styleId: number, styleName: string) => {
+    setIsCreating(styleId);
+    try {
+      const result = await createProjectMutation.mutateAsync({
+        designStyleId: styleId,
+        title: `Novo Projeto - ${styleName}`,
+      });
+      if (result.success && result.projectId) {
+        toast.success("Projeto criado com sucesso!");
+        setLocation(`/projects/${result.projectId}`);
+      } else {
+        toast.error("Erro ao criar projeto");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Erro ao criar projeto");
+    } finally {
+      setIsCreating(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -54,9 +79,11 @@ export default function Home() {
             <h1 className="text-3xl font-bold text-slate-900">Poster AI Generator</h1>
             <p className="text-slate-600">Bem-vindo, {user?.name || "usuário"}!</p>
           </div>
-          <Button onClick={() => setLocation("/projects")} variant="outline">
-            Meus Projetos
-          </Button>
+          {projects && projects.length > 0 && (
+            <Button onClick={() => document.getElementById("recent-projects")?.scrollIntoView({ behavior: "smooth" })} variant="outline">
+              Meus Projetos
+            </Button>
+          )}
         </div>
       </header>
 
@@ -64,10 +91,10 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 py-12">
         {/* Meus Projetos Section */}
         {projects && projects.length > 0 && (
-          <section className="mb-16">
+          <section id="recent-projects" className="mb-16">
             <div className="flex justify-between items-center mb-8">
               <h2 className="text-2xl font-bold text-slate-900">Meus Projetos Recentes</h2>
-              <Button onClick={() => setLocation("/create")} className="gap-2">
+              <Button onClick={() => document.getElementById("styles-gallery")?.scrollIntoView({ behavior: "smooth" })} className="gap-2">
                 <Plus className="w-4 h-4" />
                 Novo Projeto
               </Button>
@@ -96,7 +123,7 @@ export default function Home() {
         )}
 
         {/* Design Styles Gallery */}
-        <section>
+        <section id="styles-gallery">
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-slate-900 mb-2">Escolha um Estilo de Design</h2>
             <p className="text-slate-600">Selecione um dos 10 estilos únicos para começar seu projeto</p>
@@ -111,8 +138,8 @@ export default function Home() {
               {designStyles?.map((style) => (
                 <Card
                   key={style.id}
-                  className="cursor-pointer hover:shadow-xl transition-all hover:scale-105 overflow-hidden"
-                  onClick={() => setLocation(`/create?styleId=${style.id}`)}
+                  className="cursor-pointer hover:shadow-xl transition-all hover:scale-105 overflow-hidden flex flex-col"
+                  onClick={() => isCreating === null && handleCreateProject(style.id, style.name)}
                 >
                   {style.previewImageUrl && (
                     <div className="w-full h-48 bg-slate-200 overflow-hidden">
@@ -127,9 +154,20 @@ export default function Home() {
                     <CardTitle className="text-lg">{style.name}</CardTitle>
                     <CardDescription className="line-clamp-2">{style.description}</CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <Button className="w-full" variant="outline">
-                      Usar este Estilo
+                  <CardContent className="mt-auto pt-4">
+                    <Button 
+                      className="w-full gap-2" 
+                      variant="outline"
+                      disabled={isCreating !== null}
+                    >
+                      {isCreating === style.id ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Criando...
+                        </>
+                      ) : (
+                        "Usar este Estilo"
+                      )}
                     </Button>
                   </CardContent>
                 </Card>

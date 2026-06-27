@@ -244,6 +244,14 @@ export async function getProjectGenerations(projectId: number) {
   return db.select().from(generations).where(eq(generations.projectId, projectId));
 }
 
+export async function getGenerationById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(generations).where(eq(generations.id, id)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+
 export async function updateGenerationStatus(generationId: number, status: 'pending' | 'processing' | 'completed' | 'failed', imageUrl?: string, imageFileKey?: string, errorMessage?: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
