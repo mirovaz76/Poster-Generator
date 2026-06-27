@@ -78,8 +78,9 @@ async function deploy() {
     copyDirSync(patchesDir, path.join(tempDir, 'patches'));
   }
   
-  // Copia o package.json de produção para a raiz da pasta de deploy
-  fs.copyFileSync(packageJson, path.join(tempDir, 'package.json'));
+  // Copia o package.json de PRODUÇÃO (sem devDependencies e sem build script)
+  const packageJsonProd = path.resolve(__dirname, '../package.production.json');
+  fs.copyFileSync(packageJsonProd, path.join(tempDir, 'package.json'));
 
   const remotePath = FTP_REMOTE_PATH || '/';
 
