@@ -293,7 +293,13 @@ export async function initializeDatabase() {
     } else {
       console.log("[DB Init] Banco de dados já possui registros. Pulando seed.");
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("[DB Init] Erro crítico ao inicializar banco de dados:", error);
+    if (error && typeof error === "object") {
+      console.error("[DB Init] Detalhes do erro MySQL:");
+      console.error("  - Code:", error.code);
+      console.error("  - Message:", error.sqlMessage || error.message);
+      console.error("  - SQL State:", error.sqlState);
+    }
   }
 }
