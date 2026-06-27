@@ -57,8 +57,8 @@ export default function Login() {
             <CardTitle className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
               Poster AI Generator
             </CardTitle>
-            <CardDescription className="text-sm text-slate-500 dark:text-slate-400">
-              Digite a senha mestra para acessar o painel de criação.
+            <CardDescription className="text-sm text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+              Crie pôsteres artísticos incríveis com IA. Escolha entre 10 estilos de design únicos, personalize com suas fotos e textos, e gere imagens profissionais em segundos.
             </CardDescription>
           </div>
         </CardHeader>
