@@ -21,6 +21,8 @@ export default function ProjectEditor() {
   const [photos, setPhotos] = useState<any[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generatedVariants, setGeneratedVariants] = useState<Array<{ label: string; prompt: string; explanation: string }> | null>(null);
+  const [isComposing, setIsComposing] = useState(false);
 
   // Queries
   const { data: project, isLoading: projectLoading } = trpc.projects.getById.useQuery(
@@ -105,6 +107,7 @@ export default function ProjectEditor() {
   const handleGeneratePrompt = async () => {
     if (!projectId || !designStyle) return;
 
+    setIsComposing(true);
     try {
       const result = await composeMutation.mutateAsync({
         projectId,
@@ -114,14 +117,18 @@ export default function ProjectEditor() {
         aspectRatio: "4:5",
       });
 
-      toast.success("Prompt gerado com sucesso!");
+      toast.success("Prompts compostos com sucesso!");
+      setGeneratedVariants(result.variants);
       return result.finalPrompt;
     } catch (error) {
-      toast.error("Erro ao gerar prompt");
+      console.error(error);
+      toast.error("Erro ao gerar prompts");
+    } finally {
+      setIsComposing(false);
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerateVariant = async (promptText: string, variantIndex: number) => {
     if (!projectId || !selectedModelId) {
       toast.error("Selecione um modelo de IA");
       return;
@@ -129,24 +136,16 @@ export default function ProjectEditor() {
 
     setIsGenerating(true);
     try {
-      const finalPrompt = await handleGeneratePrompt();
-      if (!finalPrompt) return;
-
-      const variantNumber = (generations?.length || 0) + 1;
-      if (variantNumber > 4) {
-        toast.error("Máximo de 4 variantes por projeto");
-        return;
-      }
-
       await generateMutation.mutateAsync({
         projectId,
         aiModelId: selectedModelId,
-        finalPrompt,
-        variantNumber,
+        finalPrompt: promptText,
+        variantNumber: variantIndex + 1,
       });
 
-      toast.success("Geração iniciada!");
+      toast.success("Geração da variante iniciada!");
     } catch (error) {
+      console.error(error);
       toast.error("Erro ao gerar imagem");
     } finally {
       setIsGenerating(false);
@@ -265,44 +264,90 @@ export default function ProjectEditor() {
           <TabsContent value="generate" className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Gerar Imagem</CardTitle>
-                <CardDescription>Selecione um modelo de IA e gere sua imagem</CardDescription>
+                <CardTitle>Composição de Prompts e IA</CardTitle>
+                <CardDescription>Configure o modelo de geração e estruture as variantes visuais</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div>
-                  <Label htmlFor="model">Modelo de IA</Label>
+                  <Label htmlFor="model" className="text-sm font-semibold">Modelo de IA de Imagem</Label>
                   <select
                     id="model"
                     value={selectedModelId || ""}
                     onChange={(e) => setSelectedModelId(parseInt(e.target.value))}
-                    className="w-full mt-2 px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full mt-2 px-4 py-3 border border-slate-300 rounded-md bg-white text-base focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                    style={{ minHeight: "48px" }}
                   >
-                    <option value="">Selecione um modelo</option>
+                    <option value="">Selecione o modelo de imagem...</option>
                     {aiModels?.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {model.name}
+                        {model.name} ({model.provider})
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <Button
-                  onClick={handleGenerate}
-                  disabled={isGenerating || !selectedModelId}
-                  className="w-full"
+                  onClick={handleGeneratePrompt}
+                  disabled={isComposing || photos.length === 0}
+                  className="w-full h-12 text-base font-semibold"
                   size="lg"
                 >
-                  {isGenerating ? (
+                  {isComposing ? (
                     <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Gerando...
+                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                      Processando com LLM...
                     </>
                   ) : (
-                    "Gerar Imagem"
+                    "Compor Prompts e Criar Variantes"
                   )}
                 </Button>
+                
+                {photos.length === 0 && (
+                  <p className="text-sm text-red-500 text-center font-medium">
+                    ⚠️ Adicione pelo menos uma foto na aba "Fotos" para compor os prompts.
+                  </p>
+                )}
               </CardContent>
             </Card>
+
+            {generatedVariants && (
+              <div className="space-y-6">
+                <h3 className="text-xl font-bold text-slate-900 px-1">Variantes de Prompt Disponíveis</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {generatedVariants.map((variant, index) => (
+                    <Card key={index} className="flex flex-col border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-base font-bold text-slate-800">{variant.label}</CardTitle>
+                        <CardDescription className="text-sm text-slate-600 mt-1">
+                          {variant.explanation}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="flex flex-col flex-1 space-y-4 pt-0">
+                        <div className="flex-1 bg-slate-100 p-3 rounded border border-slate-200 max-h-32 overflow-y-auto">
+                          <p className="text-xs font-mono text-slate-700 whitespace-pre-wrap leading-relaxed">
+                            {variant.prompt}
+                          </p>
+                        </div>
+                        <Button
+                          onClick={() => handleGenerateVariant(variant.prompt, index)}
+                          disabled={isGenerating || !selectedModelId}
+                          className="w-full h-12 mt-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-2"
+                        >
+                          {isGenerating ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              Gerando Imagem...
+                            </>
+                          ) : (
+                            "Gerar esta Variante"
+                          )}
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
           </TabsContent>
 
           {/* Variants Tab */}

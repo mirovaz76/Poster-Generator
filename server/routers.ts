@@ -5,6 +5,8 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import * as db from "./db";
 import { storagePut, storageGet } from "./storage";
+import { invokeLLM } from "./_core/llm";
+import { ENV } from "./_core/env";
 
 // ============ Design Styles Router ============
 
@@ -210,19 +212,102 @@ const promptCompositionRouter = router({
       let textSection = "";
       for (const [key, value] of Object.entries(input.textCustomizations)) {
         if (value) {
-          textSection += `${key.toUpperCase()}: ${value}\n`;
+          textSection += `${key.toUpperCase()}: "${value}"\n`;
         }
       }
 
-      // Compose final prompt
-      const finalPrompt = `${designStyle.basePrompt}\n\n${subjectAdapter}\n\nTEXT CUSTOMIZATIONS:\n${textSection}\n\nASPECT RATIO: ${input.aspectRatio}`;
-
-      return {
+      // Default fallback prompts if LLM is unavailable
+      const defaultFinalPrompt = `${designStyle.basePrompt}\n\n${subjectAdapter}\n\nTEXT CUSTOMIZATIONS:\n${textSection}\n\nASPECT RATIO: ${input.aspectRatio}`;
+      
+      const fallbackResult = {
         basePrompt: designStyle.basePrompt,
         subjectAdapter,
         textCustomizations: input.textCustomizations,
-        finalPrompt,
+        finalPrompt: defaultFinalPrompt,
+        variants: [
+          { label: "Original", prompt: defaultFinalPrompt, explanation: "Prompt base original reescrito." },
+          { label: "Variante A (Composição)", prompt: `${defaultFinalPrompt}\n\nComposition Change: Camera positioned in extreme low angle, looking up, subject shifted off-center dynamically.`, explanation: "Altera o enquadramento da câmera para ângulo contra-mergulho." },
+          { label: "Variante B (Paleta)", prompt: `${defaultFinalPrompt}\n\nPalette Change: Introduce neon orange and forest green clashing neon accents.`, explanation: "Muda as cores de acento para laranja neon e verde floresta." },
+          { label: "Variante C (Tratamento Central)", prompt: `${defaultFinalPrompt}\n\nCentral Treatment Change: Apply heavy digital scanline overlay, VHS glitch distortion and torn-edge magazine cutout texture.`, explanation: "Aplica efeitos de scanline e distorção analógica VHS." }
+        ]
       };
+
+      if (!ENV.forgeApiKey) {
+        console.warn("[Prompt Composition] API key missing, returning fallback mock prompts.");
+        return fallbackResult;
+      }
+
+      try {
+        const systemPrompt = `You are the Prompt Editor for the "Image Prompt Lab". Your job is to take an immutable style (Base Prompt), subject adaptation notes (Subject Adapter), textual overlay content (Text Customizations), and an aspect ratio, and rewrite them into a single, cohesive, production-ready image generation prompt in English.
+Furthermore, you must generate three controlled variants (A, B, C) based on the final prompt by changing ONLY one variable per the specifications:
+- Variant A: Change composition/angle/camera layout ONLY. Keep subject, copy, and style identical.
+- Variant B: Change the accent color palette ONLY. Keep subject, copy, composition, and style identical.
+- Variant C: Change the central image visual treatment ONLY (e.g. photocopy texture, digital glitch, raw sketch, 3D render look). Keep subject, copy, composition, palette, and style identical.
+
+You must return your output strictly in JSON format matching the schema provided. Respond ONLY with the JSON, no additional talk.`;
+
+        const userPrompt = `STYLE BASE PROMPT:
+${designStyle.basePrompt}
+
+SUBJECT ADAPTER NOTES:
+${subjectAdapter}
+
+TEXT CUSTOMIZATIONS (Must appear exactly as quoted text):
+${textSection}
+
+ASPECT RATIO:
+${input.aspectRatio}`;
+
+        const outputSchema = {
+          name: "PromptVariantsSchema",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              finalPrompt: { "type": "string" },
+              variantA: { "type": "string" },
+              explanationA: { "type": "string" },
+              variantB: { "type": "string" },
+              explanationB: { "type": "string" },
+              variantC: { "type": "string" },
+              explanationC: { "type": "string" }
+            },
+            required: ["finalPrompt", "variantA", "explanationA", "variantB", "explanationB", "variantC", "explanationC"],
+            additionalProperties: false
+          }
+        };
+
+        const llmResponse = await invokeLLM({
+          model: "gpt-4o-mini", // fallback to mini for speed/cost efficiency
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
+          ],
+          responseFormat: { type: "json_schema", json_schema: outputSchema }
+        });
+
+        const choice = llmResponse.choices[0];
+        if (choice && typeof choice.message.content === "string") {
+          const parsed = JSON.parse(choice.message.content);
+          return {
+            basePrompt: designStyle.basePrompt,
+            subjectAdapter,
+            textCustomizations: input.textCustomizations,
+            finalPrompt: parsed.finalPrompt,
+            variants: [
+              { label: "Original", prompt: parsed.finalPrompt, explanation: "Prompt base original reescrito." },
+              { label: "Variante A (Composição)", prompt: parsed.variantA, explanation: parsed.explanationA },
+              { label: "Variante B (Paleta)", prompt: parsed.variantB, explanation: parsed.explanationB },
+              { label: "Variante C (Tratamento)", prompt: parsed.variantC, explanation: parsed.explanationC }
+            ]
+          };
+        }
+
+        return fallbackResult;
+      } catch (err) {
+        console.error("[Prompt Composition] LLM generation failed:", err);
+        return fallbackResult;
+      }
     }),
 });
 
