@@ -297,6 +297,13 @@ export async function getGenerationQaReview(generationId: number) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getQaReviewById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(qaReviews).where(eq(qaReviews.id, id)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
 export async function approveQaReview(qaReviewId: number, revisionNotes?: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

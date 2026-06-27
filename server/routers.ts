@@ -485,14 +485,101 @@ const qaReviewsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // 1. Approve the QA Review
       await db.approveQaReview(input.qaReviewId, input.revisionNotes);
       await db.updateProjectStatus(input.projectId, "approved");
+
+      // 2. Fetch QA Review and Generation details
+      const qaReview = await db.getQaReviewById(input.qaReviewId);
+      if (qaReview) {
+        const gen = await db.getGenerationById(qaReview.generationId);
+        if (gen && gen.imageUrl) {
+          // 3. Fetch project text customizations for context
+          const textCustomizations = await db.getProjectTextCustomizations(input.projectId);
+
+          // 4. Generate Metadata (OpenAI/Fallback)
+          let metadata = {
+            title: "Pôster AI Final",
+            altText: "Um pôster estilizado gerado por Inteligência Artificial.",
+            tags: ["#PosterAI", "#CreativeDesign", "#AIArt"],
+            caption: "Confira meu novo pôster gerado usando IA! 🚀🎨 #PosterAI #Design"
+          };
+
+          if (ENV.forgeApiKey) {
+            try {
+              const textSummary = textCustomizations.map(t => `${t.fieldName}: "${t.fieldValue}"`).join(", ");
+              const systemPrompt = `You are a Social Media Manager and Accessibility Expert. 
+Based on the image generation prompt and the custom texts written on the poster, generate highly optimized publication metadata.
+You must return the metadata strictly in JSON format matching the schema provided. Respond ONLY with the JSON, no additional talk.`;
+
+              const userPrompt = `IMAGE GENERATION PROMPT:
+${gen.promptGenerated || "A creative poster"}
+
+POSTER CUSTOM TEXTS:
+${textSummary || "No custom texts"}
+
+Please generate:
+1. An engaging publication caption (in Portuguese PT-BR) that matches the poster's visual theme and incorporates the custom text where natural.
+2. A list of 5-8 relevant hashtags.
+3. An accurate accessibility Alt-Text in Portuguese (PT-BR) describing the visual layout, subject and aesthetic style of the poster.
+4. A catchy, creative title (Portuguese PT-BR) for the publication.`;
+
+              const outputSchema = {
+                name: "PublicationMetadataSchema",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    title: { "type": "string" },
+                    altText: { "type": "string" },
+                    tags: {
+                      type: "array",
+                      items: { "type": "string" }
+                    },
+                    caption: { "type": "string" }
+                  },
+                  required: ["title", "altText", "tags", "caption"],
+                  additionalProperties: false
+                }
+              };
+
+              const llmResponse = await invokeLLM({
+                model: "gpt-4o-mini",
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  { role: "user", content: userPrompt }
+                ],
+                responseFormat: { type: "json_schema", json_schema: outputSchema }
+              });
+
+              const choice = llmResponse.choices[0];
+              if (choice && typeof choice.message.content === "string") {
+                metadata = JSON.parse(choice.message.content);
+              }
+            } catch (err) {
+              console.error("[Metadata Generation] Failed to generate publication metadata:", err);
+            }
+          }
+
+          // 5. Create Approved Generation record containing the metadata in exportedFormats column
+          const approvedResult = await db.createApprovedGeneration(
+            input.projectId,
+            qaReview.generationId,
+            input.qaReviewId,
+            gen.imageUrl,
+            gen.imageFileKey || "local"
+          );
+
+          const approvedGenId = (approvedResult as any).insertId || 0;
+          await db.updateApprovedGenerationFormats(approvedGenId, metadata);
+        }
+      }
 
       await db.addRevisionHistory(
         input.projectId,
         ctx.user.id,
         "qa_approved",
-        `QA review approved with revision notes`
+        `QA review approved, poster promoted to final, and publication metadata generated.`
       );
 
       return { success: true };

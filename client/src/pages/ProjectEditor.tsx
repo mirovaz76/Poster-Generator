@@ -52,6 +52,18 @@ export default function ProjectEditor() {
     { enabled: !!projectId }
   );
 
+  const { data: approvedGen, refetch: refetchApproved } = trpc.approvedGenerations.getByProject.useQuery(
+    { projectId: projectId || 0 },
+    { enabled: !!projectId }
+  );
+
+  const metadata = approvedGen?.exportedFormats as {
+    title?: string;
+    caption?: string;
+    tags?: string[];
+    altText?: string;
+  } | null;
+
   // Mutations
   const setTextMutation = trpc.textCustomizations.set.useMutation();
   const updateStatusMutation = trpc.projects.updateStatus.useMutation();
@@ -182,11 +194,14 @@ export default function ProjectEditor() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-12">
         <Tabs defaultValue="photos" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="photos">Fotos</TabsTrigger>
             <TabsTrigger value="texts">Textos</TabsTrigger>
             <TabsTrigger value="generate">Gerar</TabsTrigger>
             <TabsTrigger value="variants">Variantes</TabsTrigger>
+            <TabsTrigger value="publish" disabled={!approvedGen} className={!approvedGen ? "opacity-50 cursor-not-allowed" : ""}>
+              Publicação
+            </TabsTrigger>
           </TabsList>
 
           {/* Photos Tab */}
@@ -382,6 +397,127 @@ export default function ProjectEditor() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* Publish Tab */}
+          <TabsContent value="publish" className="space-y-6">
+            {approvedGen && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Visualização Final */}
+                <div className="lg:col-span-1">
+                  <Card className="overflow-hidden border border-slate-200 shadow-sm">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-base font-bold">Pôster Final</CardTitle>
+                      <CardDescription>Esta é a versão do pôster aprovada no QA</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <img
+                        src={approvedGen.imageUrl}
+                        alt={metadata?.altText || "Pôster aprovado"}
+                        className="w-full h-auto object-contain bg-slate-950"
+                      />
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Metadados */}
+                <div className="lg:col-span-2 space-y-6">
+                  <Card className="border border-slate-200 shadow-sm">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-bold text-slate-800">Metadados de Publicação</CardTitle>
+                      <CardDescription>
+                        Copiadores rápidos e legendas sugeridas pelo LLM baseados no tema do projeto.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      {/* Título */}
+                      {metadata?.title && (
+                        <div className="space-y-2">
+                          <Label className="text-sm font-semibold text-slate-700">Título Sugerido</Label>
+                          <div className="flex gap-2">
+                            <Input value={metadata.title} readOnly className="bg-slate-50 flex-1" />
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                navigator.clipboard.writeText(metadata.title || "");
+                                toast.success("Título copiado!");
+                              }}
+                            >
+                              Copiar
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Legenda do Post */}
+                      {metadata?.caption && (
+                        <div className="space-y-2">
+                          <Label className="text-sm font-semibold text-slate-700">Legenda (Copy de Publicação)</Label>
+                          <div className="relative">
+                            <textarea
+                              value={metadata.caption}
+                              readOnly
+                              className="w-full h-32 p-3 bg-slate-50 border border-slate-300 rounded-md text-sm leading-relaxed outline-none resize-none"
+                            />
+                            <Button
+                              size="sm"
+                              className="absolute bottom-3 right-3"
+                              onClick={() => {
+                                navigator.clipboard.writeText(metadata.caption || "");
+                                toast.success("Legenda copiada!");
+                              }}
+                            >
+                              Copiar Texto
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Tags */}
+                      {metadata?.tags && metadata.tags.length > 0 && (
+                        <div className="space-y-2">
+                          <Label className="text-sm font-semibold text-slate-700">Hashtags Recomendadas</Label>
+                          <div className="flex flex-wrap gap-2 p-3 bg-slate-50 border border-slate-200 rounded-md">
+                            {metadata.tags.map((tag, i) => (
+                              <span
+                                key={i}
+                                className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full font-medium cursor-pointer hover:bg-blue-100 transition-colors"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(tag);
+                                  toast.success(`Tag ${tag} copiada!`);
+                                }}
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="text-xs text-slate-500">Dica: clique em uma hashtag individual para copiá-la.</p>
+                        </div>
+                      )}
+
+                      {/* Alt-Text */}
+                      {metadata?.altText && (
+                        <div className="space-y-2">
+                          <Label className="text-sm font-semibold text-slate-700">Texto Alternativo (Alt-Text de Acessibilidade)</Label>
+                          <div className="flex gap-2">
+                            <Input value={metadata.altText} readOnly className="bg-slate-50 flex-1 text-sm" />
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                navigator.clipboard.writeText(metadata.altText || "");
+                                toast.success("Alt-Text copiado!");
+                              }}
+                            >
+                              Copiar
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </main>
