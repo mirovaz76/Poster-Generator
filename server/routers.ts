@@ -663,6 +663,63 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
+    
+    login: publicProcedure
+      .input(z.object({ password: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const adminPassword = process.env.ADMIN_PASSWORD || "Miro2026%";
+        if (input.password !== adminPassword) {
+          throw new Error("Senha de acesso incorreta");
+        }
+
+        // Recupera ou inicializa o usuário administrador padrão no banco de dados
+        const adminOpenId = ENV.ownerOpenId || "admin-user-open-id";
+        let user = await db.getUserByOpenId(adminOpenId);
+        
+        if (!user) {
+          try {
+            await db.upsertUser({
+              openId: adminOpenId,
+              name: "Miro Vaz",
+              email: "miro@mirovaz.com.br",
+              loginMethod: "local",
+              role: "admin",
+              lastSignedIn: new Date(),
+            });
+            user = await db.getUserByOpenId(adminOpenId);
+          } catch (err) {
+            console.error("[Auth] Falha ao criar usuário administrador no banco:", err);
+          }
+        }
+
+        const finalUser = user || {
+          id: 1,
+          openId: adminOpenId,
+          name: "Miro Vaz",
+          email: "miro@mirovaz.com.br",
+          loginMethod: "local",
+          role: "admin",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastSignedIn: new Date(),
+        };
+
+        // Assina a sessão usando o SDK nativo do app
+        const sessionToken = await sdk.signSession({
+          openId: finalUser.openId,
+          appId: ENV.appId,
+          name: finalUser.name || "Administrador",
+        }, {
+          expiresInMs: ONE_YEAR_MS,
+        });
+
+        // Grava o cookie HTTPOnly no navegador do usuário
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+
+        return { success: true, user: finalUser };
+      }),
+
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });

@@ -7,12 +7,14 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import ProjectEditor from "./pages/ProjectEditor";
 import QAReview from "./pages/QAReview";
+import Login from "./pages/Login";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/login"} component={Login} />
       <Route path={"/projects/:projectId"} component={ProjectEditor} />
       <Route path={"/qa/:generationId"} component={QAReview} />
       <Route path={"/404"} component={NotFound} />
