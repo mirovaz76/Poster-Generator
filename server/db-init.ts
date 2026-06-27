@@ -217,8 +217,15 @@ export async function initializeDatabase() {
   try {
     const config = parseDbUrl(process.env.DATABASE_URL);
     if (config) {
+      // Se o host for 127.0.0.1, força localhost para bater com os privilégios padrão da Hostinger
+      if (config.host === "127.0.0.1") {
+        config.host = "localhost";
+      }
+      console.log(`[DB Init] Conectando ao host: ${config.host}:${config.port}, banco: ${config.database}, usuário: ${config.user}`);
+      console.log(`[DB Init] Depuração da Senha: tamanho=${config.password.length}, inicia com="${config.password.substring(0, 3)}..."`);
       connection = await mysql.createConnection(config);
     } else {
+      console.log(`[DB Init] Conectando via fallback URI: ${process.env.DATABASE_URL.substring(0, 30)}...`);
       connection = await mysql.createConnection(process.env.DATABASE_URL);
     }
     console.log("[DB Init] Conexão MySQL direta estabelecida com sucesso!");

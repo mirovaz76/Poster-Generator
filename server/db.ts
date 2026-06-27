@@ -54,6 +54,9 @@ export async function getDb() {
     try {
       const config = parseDbUrl(process.env.DATABASE_URL);
       if (config) {
+        if (config.host === "127.0.0.1") {
+          config.host = "localhost";
+        }
         console.log(`[Database] Tentando conectar ao host: ${config.host}:${config.port}, banco: ${config.database}, usuário: ${config.user}`);
         console.log(`[Database] Depuração da Senha: tamanho=${config.password.length}, inicia com="${config.password.substring(0, 3)}..."`);
         _connection = await mysql.createConnection(config);
