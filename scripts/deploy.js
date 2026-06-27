@@ -60,6 +60,12 @@ async function deploy() {
   const drizzleDir = path.resolve(__dirname, '../drizzle');
   copyDirSync(drizzleDir, path.join(tempDir, 'drizzle'));
   
+  // Copia o arquivo pnpm-workspace.yaml para o diretório de deploy se existir
+  const workspaceYaml = path.resolve(__dirname, '../pnpm-workspace.yaml');
+  if (fs.existsSync(workspaceYaml)) {
+    fs.copyFileSync(workspaceYaml, path.join(tempDir, 'pnpm-workspace.yaml'));
+  }
+  
   // Copia o package.json de produção para a raiz da pasta de deploy
   fs.copyFileSync(packageJson, path.join(tempDir, 'package.json'));
 
