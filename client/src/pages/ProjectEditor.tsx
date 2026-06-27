@@ -47,7 +47,7 @@ export default function ProjectEditor() {
 
   const { data: aiModels } = trpc.aiModels.list.useQuery();
 
-  const { data: generations } = trpc.generations.list.useQuery(
+  const { data: generations, refetch: refetchGenerations } = trpc.generations.list.useQuery(
     { projectId: projectId || 0 },
     { enabled: !!projectId }
   );
@@ -144,6 +144,7 @@ export default function ProjectEditor() {
       });
 
       toast.success("Geração da variante iniciada!");
+      refetchGenerations();
     } catch (error) {
       console.error(error);
       toast.error("Erro ao gerar imagem");
