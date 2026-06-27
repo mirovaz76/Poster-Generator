@@ -54,6 +54,8 @@ export async function getDb() {
     try {
       const config = parseDbUrl(process.env.DATABASE_URL);
       if (config) {
+        console.log(`[Database] Tentando conectar ao host: ${config.host}:${config.port}, banco: ${config.database}, usuário: ${config.user}`);
+        console.log(`[Database] Depuração da Senha: tamanho=${config.password.length}, inicia com="${config.password.substring(0, 3)}..."`);
         _connection = await mysql.createConnection(config);
         _db = drizzle(_connection);
         console.log("[Database] Conectado com sucesso via objeto de configuração desmembrado!");
