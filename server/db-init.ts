@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, parseDbUrl } from "./db";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -215,7 +215,12 @@ export async function initializeDatabase() {
   
   let connection: mysql.Connection | null = null;
   try {
-    connection = await mysql.createConnection(process.env.DATABASE_URL);
+    const config = parseDbUrl(process.env.DATABASE_URL);
+    if (config) {
+      connection = await mysql.createConnection(config);
+    } else {
+      connection = await mysql.createConnection(process.env.DATABASE_URL);
+    }
     console.log("[DB Init] Conexão MySQL direta estabelecida com sucesso!");
   } catch (connError: any) {
     console.error("[DB Init] Erro crítico ao conectar diretamente ao MySQL:");
