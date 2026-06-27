@@ -2,6 +2,7 @@ import { getDb } from "./db";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import mysql from "mysql2/promise";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -211,16 +212,23 @@ export async function initializeDatabase() {
   }
 
   console.log("[DB Init] Verificando e inicializando banco de dados de produção...");
-  const db = await getDb();
-  if (!db) {
-    console.error("[DB Init] Não foi possível conectar ao banco através do Drizzle.");
+  
+  let connection: mysql.Connection | null = null;
+  try {
+    connection = await mysql.createConnection(process.env.DATABASE_URL);
+    console.log("[DB Init] Conexão MySQL direta estabelecida com sucesso!");
+  } catch (connError: any) {
+    console.error("[DB Init] Erro crítico ao conectar diretamente ao MySQL:");
+    console.error("  - Code:", connError?.code);
+    console.error("  - Message:", connError?.sqlMessage || connError?.message);
+    console.error("  - SQL State:", connError?.sqlState);
     return;
   }
 
   try {
     // 1. Criar tabela users se não existir
     console.log("[DB Init] Criando tabela 'users' se não existir...");
-    await db.execute(`
+    await connection.execute(`
       CREATE TABLE IF NOT EXISTS \`users\` (
         \`id\` int AUTO_INCREMENT NOT NULL,
         \`openId\` varchar(64) NOT NULL,
@@ -248,7 +256,7 @@ export async function initializeDatabase() {
         // Injeta "IF NOT EXISTS" nos CREATE TABLE para evitar erros de execução repetida
         sql = sql.replace(/CREATE TABLE `/gi, "CREATE TABLE IF NOT EXISTS `");
         try {
-          await db.execute(sql);
+          await connection.execute(sql);
         } catch (err: any) {
           if (!err.message.includes("already exists")) {
             console.warn(`[DB Init] Aviso ao executar comando SQL: ${err.message}`);
@@ -260,13 +268,13 @@ export async function initializeDatabase() {
     }
 
     // 3. Verificar se precisamos rodar o seed
-    const [rows]: any = await db.execute("SELECT COUNT(*) as count FROM design_styles");
+    const [rows]: any = await connection.execute("SELECT COUNT(*) as count FROM design_styles");
     const count = rows && rows[0] ? rows[0].count : 0;
 
     if (count === 0) {
       console.log("[DB Init] Populando estilos de design (seed)...");
       for (const design of designStyles) {
-        await db.execute(`
+        await connection.execute(`
           INSERT INTO design_styles 
           (name, description, basePrompt, subjectAdapterTemplate, textFieldsConfig, aspectRatioOptions, colorPalette) 
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -284,7 +292,7 @@ export async function initializeDatabase() {
 
       console.log("[DB Init] Populando modelos de IA (seed)...");
       for (const model of aiModels) {
-        await db.execute(`
+        await connection.execute(`
           INSERT INTO ai_models (name, provider, isActive) VALUES (?, ?, ?)
         `, [model.name, model.provider, true]);
         console.log(`[DB Init] ✓ Modelo semeado: ${model.name}`);
@@ -294,12 +302,13 @@ export async function initializeDatabase() {
       console.log("[DB Init] Banco de dados já possui registros. Pulando seed.");
     }
   } catch (error: any) {
-    console.error("[DB Init] Erro crítico ao inicializar banco de dados:", error);
-    if (error && typeof error === "object") {
-      console.error("[DB Init] Detalhes do erro MySQL:");
-      console.error("  - Code:", error.code);
-      console.error("  - Message:", error.sqlMessage || error.message);
-      console.error("  - SQL State:", error.sqlState);
+    console.error("[DB Init] Erro crítico ao inicializar banco de dados:");
+    console.error("  - Code:", error?.code);
+    console.error("  - Message:", error?.sqlMessage || error?.message);
+    console.error("  - SQL State:", error?.sqlState);
+  } finally {
+    if (connection) {
+      await connection.end();
     }
   }
 }
