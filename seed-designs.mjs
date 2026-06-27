@@ -1,0 +1,238 @@
+import mysql from "mysql2/promise";
+
+const designStyles = [
+  {
+    name: "Anti-Design",
+    description: "Estilo desconstrutivo que desafia as normas de design tradicional com layouts assimétricos e tipografia ousada.",
+    basePrompt:
+      "Create a poster in Anti-Design style: deconstructed layout, asymmetrical composition, bold typography, clashing colors, experimental use of negative space, raw and unpolished aesthetic, challenging conventional design rules.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) in the image, positioned {numberOfPeople === 1 ? 'centrally' : 'scattered'} across the composition, photographed in {numberOfPeople} different crops/angles.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "tagline", label: "Slogan", placeholder: "Digite o slogan" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#000000",
+      secondary: "#FFFFFF",
+      accent: "#FF0000",
+    },
+  },
+  {
+    name: "Frutiger Aero",
+    description: "Estilo retro futurista dos anos 2000 com formas arredondadas, gradientes brilhantes e tipografia playful.",
+    basePrompt:
+      "Create a poster in Frutiger Aero style: rounded shapes, glossy gradients, bright colors, playful typography, bubbly forms, 2000s aesthetic, smooth curves, optimistic and friendly vibe.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) with bright, glossy effects, positioned in rounded frames, with soft shadows and glowing auras around them.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "callToAction", label: "Chamada para Ação", placeholder: "Digite a CTA" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#FF69B4",
+      secondary: "#00CED1",
+      accent: "#FFD700",
+    },
+  },
+  {
+    name: "Brutalism",
+    description: "Estilo minimalista com formas geométricas pesadas, cores sólidas e tipografia bold sem ornamentação.",
+    basePrompt:
+      "Create a poster in Brutalism style: heavy geometric shapes, solid colors, bold typography, minimal ornamentation, stark contrast, raw materials aesthetic, monolithic forms, powerful and imposing presence.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) positioned within stark geometric frames, high contrast lighting, raw and unrefined presentation.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "message", label: "Mensagem", placeholder: "Digite a mensagem" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#1A1A1A",
+      secondary: "#FFFFFF",
+      accent: "#808080",
+    },
+  },
+  {
+    name: "Maximalism",
+    description: "Estilo exuberante com padrões complexos, múltiplas texturas, cores vibrantes e composição densa.",
+    basePrompt:
+      "Create a poster in Maximalism style: complex patterns, multiple textures, vibrant colors, dense composition, ornate details, layered elements, eclectic mix of visual elements, bold and expressive.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) surrounded by intricate patterns and ornamental elements, richly textured background, layered visual composition.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "details", label: "Detalhes", placeholder: "Digite detalhes adicionais" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#E91E63",
+      secondary: "#00BCD4",
+      accent: "#FFC107",
+    },
+  },
+  {
+    name: "Memphis",
+    description: "Estilo pós-moderno dos anos 80 com formas geométricas coloridas, padrões ousados e tipografia experimental.",
+    basePrompt:
+      "Create a poster in Memphis style: geometric shapes, bold colors, playful patterns, experimental typography, 80s aesthetic, postmodern design, vibrant and energetic, fun and unconventional.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) integrated with geometric Memphis shapes, surrounded by colorful abstract forms and patterns.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "accent", label: "Texto de Destaque", placeholder: "Digite o destaque" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#FF6B9D",
+      secondary: "#C44569",
+      accent: "#FFC75F",
+    },
+  },
+  {
+    name: "Spray Graffiti",
+    description: "Estilo urbano com elementos de street art, traços soltos, cores vibrantes e composição dinâmica.",
+    basePrompt:
+      "Create a poster in Spray Graffiti style: street art elements, loose brushstrokes, vibrant colors, urban aesthetic, dynamic composition, spray paint effects, rebellious and energetic.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) integrated with graffiti elements, surrounded by spray paint effects and street art layers.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "tag", label: "Tag/Assinatura", placeholder: "Digite a tag" },
+      { name: "message", label: "Mensagem", placeholder: "Digite a mensagem" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#FF1744",
+      secondary: "#00E676",
+      accent: "#FFEA00",
+    },
+  },
+  {
+    name: "Chromepunk",
+    description: "Estilo futurista com efeitos metálicos, gradientes iridescentes, tipografia tech e composição digital.",
+    basePrompt:
+      "Create a poster in Chromepunk style: metallic effects, iridescent gradients, tech typography, digital aesthetic, chrome surfaces, cyberpunk influence, futuristic and sleek.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) with metallic and iridescent effects, integrated into a digital chromepunk environment.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "code", label: "Código/Comando", placeholder: "Digite o código" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#00D9FF",
+      secondary: "#FF00FF",
+      accent: "#00FF00",
+    },
+  },
+  {
+    name: "Zine Stack",
+    description: "Estilo DIY com colagem, tipografia variada, texturas de papel e composição desconstruída.",
+    basePrompt:
+      "Create a poster in Zine Stack style: collage elements, varied typography, paper textures, DIY aesthetic, deconstructed composition, layered papers, handmade feel, experimental layout.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) as part of a collage composition, mixed with torn paper, varied textures, and layered elements.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "quote", label: "Citação", placeholder: "Digite uma citação" },
+      { name: "credit", label: "Crédito", placeholder: "Digite o crédito" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#8B4513",
+      secondary: "#D2691E",
+      accent: "#FF6347",
+    },
+  },
+  {
+    name: "Y2K Girlhood",
+    description: "Estilo nostálgico dos anos 2000 com cores pastel, tipografia bubbly, elementos femininos e composição playful.",
+    basePrompt:
+      "Create a poster in Y2K Girlhood style: pastel colors, bubbly typography, feminine elements, nostalgic 2000s aesthetic, playful composition, cute and whimsical, sparkles and glitter effects.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) in a Y2K aesthetic, surrounded by sparkles, hearts, stars, and cute decorative elements.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal", placeholder: "Digite o título" },
+      { name: "vibe", label: "Vibe/Sentimento", placeholder: "Digite o sentimento" },
+      { name: "emoji", label: "Emoji/Símbolo", placeholder: "Digite emoji ou símbolo" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#FFB6C1",
+      secondary: "#FFE4E1",
+      accent: "#DDA0DD",
+    },
+  },
+  {
+    name: "Showa Japanese",
+    description: "Estilo inspirado no design japonês dos anos 1950-70 com caligrafía, padrões tradicionais e composição harmônica.",
+    basePrompt:
+      "Create a poster in Showa Japanese style: traditional Japanese calligraphy, vintage Japanese patterns, harmonious composition, 1950s-70s aesthetic, natural elements, minimalist elegance, cultural authenticity.",
+    subjectAdapterTemplate:
+      "Subject: {numberOfPeople} person(s) integrated with traditional Japanese elements, surrounded by calligraphy and natural motifs.",
+    textFieldsConfig: [
+      { name: "headline", label: "Título Principal (Kanji)", placeholder: "Digite em kanji ou romaji" },
+      { name: "subtitle", label: "Subtítulo", placeholder: "Digite o subtítulo" },
+      { name: "seal", label: "Selo/Carimbo", placeholder: "Digite o carimbo" },
+    ],
+    aspectRatioOptions: ["4:5", "1:1", "16:9"],
+    colorPalette: {
+      primary: "#2C2C2C",
+      secondary: "#FFFFFF",
+      accent: "#D4145A",
+    },
+  },
+];
+
+async function seedDesigns() {
+  try {
+    const connection = await mysql.createConnection({
+      host: process.env.DB_HOST || "localhost",
+      user: process.env.DB_USER || "root",
+      password: process.env.DB_PASSWORD || "",
+      database: process.env.DB_NAME || "poster_ai_generator",
+    });
+
+    console.log("Connected to database");
+
+    // Clear existing designs
+    await connection.execute("DELETE FROM design_styles");
+    console.log("Cleared existing designs");
+
+    // Insert new designs
+    for (const design of designStyles) {
+      await connection.execute(
+        `INSERT INTO design_styles 
+        (name, description, basePrompt, subjectAdapterTemplate, textFieldsConfig, aspectRatioOptions, colorPalette) 
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          design.name,
+          design.description,
+          design.basePrompt,
+          design.subjectAdapterTemplate,
+          JSON.stringify(design.textFieldsConfig),
+          JSON.stringify(design.aspectRatioOptions),
+          JSON.stringify(design.colorPalette),
+        ]
+      );
+      console.log(`✓ Inserted design: ${design.name}`);
+    }
+
+    console.log("\n✅ All 10 design styles seeded successfully!");
+
+    await connection.end();
+  } catch (error) {
+    console.error("Error seeding designs:", error);
+    process.exit(1);
+  }
+}
+
+seedDesigns();

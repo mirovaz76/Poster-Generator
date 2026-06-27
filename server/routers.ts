@@ -1,0 +1,446 @@
+import { z } from "zod";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { systemRouter } from "./_core/systemRouter";
+import { COOKIE_NAME } from "@shared/const";
+import { getSessionCookieOptions } from "./_core/cookies";
+import * as db from "./db";
+import { storagePut, storageGet } from "./storage";
+
+// ============ Design Styles Router ============
+
+const designStylesRouter = router({
+  list: publicProcedure.query(async () => {
+    return db.getAllDesignStyles();
+  }),
+
+  getById: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    return db.getDesignStyleById(input.id);
+  }),
+
+  getByName: publicProcedure.input(z.object({ name: z.string() })).query(async ({ input }) => {
+    return db.getDesignStyleByName(input.name);
+  }),
+});
+
+// ============ Projects Router ============
+
+const projectsRouter = router({
+  create: protectedProcedure
+    .input(
+      z.object({
+        designStyleId: z.number(),
+        title: z.string().min(1),
+        description: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const result = await db.createProject(ctx.user.id, input.designStyleId, input.title, input.description);
+      const projectId = (result as any).insertId || 0;
+      if (projectId) {
+        await db.addRevisionHistory(
+          projectId,
+          ctx.user.id,
+          "project_created",
+          `Project created: ${input.title}`
+        );
+      }
+      return { success: true, projectId };
+    }),
+
+  list: protectedProcedure.query(async ({ ctx }) => {
+    return db.getUserProjects(ctx.user.id);
+  }),
+
+  getById: protectedProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    return db.getProjectById(input.id);
+  }),
+
+  updateStatus: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        status: z.enum(["draft", "in_progress", "review", "approved", "archived"]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.updateProjectStatus(input.id, input.status);
+      await db.addRevisionHistory(input.id, ctx.user.id, "status_changed", `Status changed to: ${input.status}`);
+      return { success: true };
+    }),
+});
+
+// ============ Photo Uploads Router ============
+
+const photoUploadsRouter = router({
+  upload: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        file: z.instanceof(Buffer),
+        fileName: z.string(),
+        mimeType: z.string(),
+        position: z.number().min(1).max(3),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Upload to S3
+      const result = await storagePut(`projects/${input.projectId}/photos/${input.fileName}`, input.file, input.mimeType);
+
+      // Save to database
+      await db.uploadPhoto(
+        input.projectId,
+        ctx.user.id,
+        result.key,
+        result.url,
+        input.fileName,
+        input.mimeType,
+        input.file.length,
+        input.position
+      );
+
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "photo_uploaded",
+        `Photo uploaded at position ${input.position}`
+      );
+
+      return { success: true, fileKey: result.key, fileUrl: result.url };
+    }),
+
+  list: protectedProcedure.input(z.object({ projectId: z.number() })).query(async ({ input }) => {
+    return db.getProjectPhotos(input.projectId);
+  }),
+
+  updateCrop: protectedProcedure
+    .input(
+      z.object({
+        photoId: z.number(),
+        projectId: z.number(),
+        cropData: z.object({
+          x: z.number(),
+          y: z.number(),
+          width: z.number(),
+          height: z.number(),
+          scale: z.number(),
+        }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.updatePhotoCropData(input.photoId, input.cropData);
+      await db.addRevisionHistory(input.projectId, ctx.user.id, "photo_cropped", `Photo cropped`);
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ photoId: z.number(), projectId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      await db.deletePhoto(input.photoId);
+      await db.addRevisionHistory(input.projectId, ctx.user.id, "photo_deleted", `Photo deleted`);
+      return { success: true };
+    }),
+});
+
+// ============ Text Customizations Router ============
+
+const textCustomizationsRouter = router({
+  set: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        fieldName: z.string(),
+        fieldValue: z.string(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.setTextCustomization(input.projectId, input.fieldName, input.fieldValue);
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "text_edited",
+        `Text field "${input.fieldName}" updated`
+      );
+      return { success: true };
+    }),
+
+  list: protectedProcedure.input(z.object({ projectId: z.number() })).query(async ({ input }) => {
+    return db.getProjectTextCustomizations(input.projectId);
+  }),
+});
+
+// ============ AI Models Router ============
+
+const aiModelsRouter = router({
+  list: publicProcedure.query(async () => {
+    return db.getAllAiModels();
+  }),
+
+  getById: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    return db.getAiModelById(input.id);
+  }),
+});
+
+// ============ Prompt Composition Router ============
+
+const promptCompositionRouter = router({
+  compose: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        designStyleId: z.number(),
+        textCustomizations: z.record(z.string(), z.string()),
+        numberOfPeople: z.number().min(1).max(3),
+        aspectRatio: z.string(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Get design style
+      const designStyle = await db.getDesignStyleById(input.designStyleId);
+      if (!designStyle) throw new Error("Design style not found");
+
+      // Get photos
+      const photos = await db.getProjectPhotos(input.projectId);
+
+      // Build subject adapter
+      let subjectAdapter = designStyle.subjectAdapterTemplate;
+      subjectAdapter = subjectAdapter.replace("{numberOfPeople}", input.numberOfPeople.toString());
+      subjectAdapter = subjectAdapter.replace("{photoCount}", photos.length.toString());
+
+      // Build text section
+      let textSection = "";
+      for (const [key, value] of Object.entries(input.textCustomizations)) {
+        if (value) {
+          textSection += `${key.toUpperCase()}: ${value}\n`;
+        }
+      }
+
+      // Compose final prompt
+      const finalPrompt = `${designStyle.basePrompt}\n\n${subjectAdapter}\n\nTEXT CUSTOMIZATIONS:\n${textSection}\n\nASPECT RATIO: ${input.aspectRatio}`;
+
+      return {
+        basePrompt: designStyle.basePrompt,
+        subjectAdapter,
+        textCustomizations: input.textCustomizations,
+        finalPrompt,
+      };
+    }),
+});
+
+// ============ Generations Router ============
+
+const generationsRouter = router({
+  generate: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        aiModelId: z.number(),
+        finalPrompt: z.string(),
+        variantNumber: z.number().min(1).max(4),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Create generation record
+      const genResult = await db.createGeneration(
+        input.projectId,
+        ctx.user.id,
+        input.aiModelId,
+        input.finalPrompt,
+        input.variantNumber
+      );
+
+      const generationId = (genResult as any).insertId || 0;
+
+      // Update status to processing
+      await db.updateGenerationStatus(generationId, "processing");
+
+      // TODO: Call actual AI API here (DALL-E, Stable Diffusion, etc.)
+      // For now, we'll simulate with a placeholder
+
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "generation_started",
+        `Generation variant ${input.variantNumber} started`
+      );
+
+      return { generationId, status: "processing" };
+    }),
+
+  list: protectedProcedure.input(z.object({ projectId: z.number() })).query(async ({ input }) => {
+    return db.getProjectGenerations(input.projectId);
+  }),
+
+  getById: protectedProcedure
+    .input(z.object({ projectId: z.number(), id: z.number() }))
+    .query(async ({ input }) => {
+      const generations = await db.getProjectGenerations(input.projectId);
+      return generations.find((g) => g.id === input.id);
+    }),
+});
+
+// ============ QA Reviews Router ============
+
+const qaReviewsRouter = router({
+  submit: protectedProcedure
+    .input(
+      z.object({
+        generationId: z.number(),
+        projectId: z.number(),
+        scores: z.object({
+          subjectLikeness: z.number().min(1).max(5).optional(),
+          styleFidelity: z.number().min(1).max(5).optional(),
+          copyQuality: z.number().min(1).max(5).optional(),
+          composition: z.number().min(1).max(5).optional(),
+          novelty: z.number().min(1).max(5).optional(),
+        }),
+        notes: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const reviewResult = await db.createQaReview(
+        input.generationId,
+        input.projectId,
+        ctx.user.id,
+        input.scores,
+        input.notes
+      );
+
+      const reviewId = (reviewResult as any).insertId || 0;
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "qa_review_submitted",
+        `QA review submitted for generation ${input.generationId}`
+      );
+
+      return { reviewId, success: true };
+    }),
+
+  getByGeneration: protectedProcedure
+    .input(z.object({ generationId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getGenerationQaReview(input.generationId);
+    }),
+
+  approve: protectedProcedure
+    .input(
+      z.object({
+        qaReviewId: z.number(),
+        projectId: z.number(),
+        revisionNotes: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.approveQaReview(input.qaReviewId, input.revisionNotes);
+      await db.updateProjectStatus(input.projectId, "approved");
+
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "qa_approved",
+        `QA review approved with revision notes`
+      );
+
+      return { success: true };
+    }),
+});
+
+// ============ Approved Generations Router ============
+
+const approvedGenerationsRouter = router({
+  create: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.number(),
+        generationId: z.number(),
+        qaReviewId: z.number(),
+        imageUrl: z.string(),
+        imageFileKey: z.string(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const result = await db.createApprovedGeneration(
+        input.projectId,
+        input.generationId,
+        input.qaReviewId,
+        input.imageUrl,
+        input.imageFileKey
+      );
+
+      const approvedGenerationId = (result as any).insertId || 0;
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "generation_approved",
+        `Final image approved and saved`
+      );
+
+      return { approvedGenerationId, success: true };
+    }),
+
+  getByProject: protectedProcedure
+    .input(z.object({ projectId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getProjectApprovedGeneration(input.projectId);
+    }),
+
+  updateFormats: protectedProcedure
+    .input(
+      z.object({
+        approvedGenerationId: z.number(),
+        projectId: z.number(),
+        exportedFormats: z.record(z.string(), z.string()),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.updateApprovedGenerationFormats(input.approvedGenerationId, input.exportedFormats);
+
+      await db.addRevisionHistory(
+        input.projectId,
+        ctx.user.id,
+        "formats_exported",
+        `Image exported in multiple formats`
+      );
+
+      return { success: true };
+    }),
+});
+
+// ============ Revision History Router ============
+
+const revisionHistoryRouter = router({
+  list: protectedProcedure
+    .input(z.object({ projectId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getProjectRevisionHistory(input.projectId);
+    }),
+});
+
+// ============ Main App Router ============
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: router({
+    me: publicProcedure.query((opts) => opts.ctx.user),
+    logout: publicProcedure.mutation(({ ctx }) => {
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      return {
+        success: true,
+      } as const;
+    }),
+  }),
+
+  designStyles: designStylesRouter,
+  projects: projectsRouter,
+  photoUploads: photoUploadsRouter,
+  textCustomizations: textCustomizationsRouter,
+  aiModels: aiModelsRouter,
+  promptComposition: promptCompositionRouter,
+  generations: generationsRouter,
+  qaReviews: qaReviewsRouter,
+  approvedGenerations: approvedGenerationsRouter,
+  revisionHistory: revisionHistoryRouter,
+});
+
+export type AppRouter = typeof appRouter;
