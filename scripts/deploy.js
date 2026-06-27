@@ -66,6 +66,12 @@ async function deploy() {
     fs.copyFileSync(workspaceYaml, path.join(tempDir, 'pnpm-workspace.yaml'));
   }
   
+  // Copia a pasta patches para o diretório de deploy se existir
+  const patchesDir = path.resolve(__dirname, '../patches');
+  if (fs.existsSync(patchesDir)) {
+    copyDirSync(patchesDir, path.join(tempDir, 'patches'));
+  }
+  
   // Copia o package.json de produção para a raiz da pasta de deploy
   fs.copyFileSync(packageJson, path.join(tempDir, 'package.json'));
 
