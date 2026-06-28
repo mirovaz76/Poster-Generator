@@ -5,39 +5,44 @@ import { ENV } from './_core/env';
 
 import mysql from "mysql2/promise";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _db: any = null;
 let _connection: mysql.Connection | null = null;
 
 export const parseDbUrl = (urlStr: string) => {
   try {
     if (!urlStr.startsWith("mysql://")) return null;
-    
+
     const withoutProtocol = urlStr.substring(8);
     const atIndex = withoutProtocol.lastIndexOf("@");
     if (atIndex === -1) return null;
-    
+
     const credentials = withoutProtocol.substring(0, atIndex);
     const connectionInfo = withoutProtocol.substring(atIndex + 1);
-    
+
     const colonIndex = credentials.indexOf(":");
     const user = colonIndex !== -1 ? credentials.substring(0, colonIndex) : credentials;
     let password = colonIndex !== -1 ? credentials.substring(colonIndex + 1) : "";
-    
+
     // Converte escape %25 ou mantém literal %
     if (password.includes("%25")) {
       password = password.replace(/%25/g, "%");
     }
-    
+
     const slashIndex = connectionInfo.indexOf("/");
     const hostPort = slashIndex !== -1 ? connectionInfo.substring(0, slashIndex) : connectionInfo;
     const database = slashIndex !== -1 ? connectionInfo.substring(slashIndex + 1) : "";
-    
+
     const portColonIndex = hostPort.indexOf(":");
-    const host = portColonIndex !== -1 ? hostPort.substring(0, portColonIndex) : hostPort;
+    let host = portColonIndex !== -1 ? hostPort.substring(0, portColonIndex) : hostPort;
     const port = portColonIndex !== -1 ? parseInt(hostPort.substring(portColonIndex + 1), 10) : 3306;
-    
+
+    // Força localhost ao invés de 127.0.0.1 para respeitar privilégios da Hostinger
+    if (host === "127.0.0.1") {
+      host = "localhost";
+    }
+
     return {
-      host: host || "127.0.0.1",
+      host: host || "localhost",
       port: isNaN(port) ? 3306 : port,
       user: decodeURIComponent(user),
       password: decodeURIComponent(password),
@@ -52,19 +57,22 @@ export const parseDbUrl = (urlStr: string) => {
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      const config = parseDbUrl(process.env.DATABASE_URL);
+      let config = parseDbUrl(process.env.DATABASE_URL);
+
+      // Fallback: converte 127.0.0.1 → localhost na string URI e tenta fazer parse novamente
+      if (!config) {
+        const fallbackUrl = process.env.DATABASE_URL.replace(/127\.0\.0\.1/g, "localhost");
+        config = parseDbUrl(fallbackUrl);
+      }
+
       if (config) {
-        if (config.host === "127.0.0.1") {
-          config.host = "localhost";
-        }
         console.log(`[Database] Tentando conectar ao host: ${config.host}:${config.port}, banco: ${config.database}, usuário: ${config.user}`);
         console.log(`[Database] Depuração da Senha: tamanho=${config.password.length}, inicia com="${config.password.substring(0, 3)}..."`);
         _connection = await mysql.createConnection(config);
         _db = drizzle(_connection);
-        console.log("[Database] Conectado com sucesso via objeto de configuração desmembrado!");
+        console.log("[Database] Conectado com sucesso!");
       } else {
-        _db = drizzle(process.env.DATABASE_URL);
-        console.log("[Database] Conectado via string de URI fallback!");
+        console.warn("[Database] Falha ao fazer parse da DATABASE_URL e aplicar fallback");
       }
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
